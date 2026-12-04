@@ -169,81 +169,43 @@ function kexec() {
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
 
 export NVM_DIR="$HOME/.nvm"
-if [[ -s "$NVM_DIR/nvm.sh" ]]; then
-  if [[ -t 0 && -t 1 && $TERM != dumb ]]; then
-    . "$NVM_DIR/nvm.sh" --no-use
-  elif [[ -n "$NVM_BIN" && -x "$NVM_BIN/node" && $commands[node] == "$NVM_BIN/node" ]]; then
-    . "$NVM_DIR/nvm.sh" --no-use
-  else
-    . "$NVM_DIR/nvm.sh"
-  fi
-fi
+
+nvm() {
+  unfunction nvm
+  . "$NVM_DIR/nvm.sh" --no-use
+  nvm "$@"
+}
 [[ -s "$NVM_DIR/bash_completion" ]] && . "$NVM_DIR/bash_completion"
 
-# automatically call nvm use when changing dirs
-autoload -U add-zsh-hook
-
-load-nvmrc() {
-  if [[ -n $_nvm_async_pwd ]]; then
-    _nvm_async_pwd=''
-    nvm use --silent default >/dev/null
-  fi
-  local nvmrc_path
-  nvmrc_path="$(nvm_find_nvmrc)"
-
-  if [ -n "$nvmrc_path" ]; then
-    local nvmrc_node_version
-    nvmrc_node_version=$(nvm version "$(cat "${nvmrc_path}")")
-
-    if [ "$nvmrc_node_version" = "N/A" ]; then
-      nvm install
-    elif [ "$nvmrc_node_version" != "$(nvm version)" ]; then
-      nvm use --silent
-    fi
-  elif [ -n "$(PWD=$OLDPWD nvm_find_nvmrc)" ] && [ "$(nvm version)" != "$(nvm version default)" ]; then
-    nvm use --silent default
+# Resolve installed versions from disk; load nvm only for specs it must resolve (lts/*, node, missing).
+_node_use() {
+  local spec=${1//[[:space:]]/} dir
+  local -a dirs
+  dirs=($NVM_DIR/versions/node/v${spec#v}(N/) $NVM_DIR/versions/node/v${spec#v}.*(N/nOn))
+  if (( $#dirs )); then
+    dir=$dirs[1]/bin
+    path=($dir ${path:#$NVM_DIR/versions/node/*/bin})
+    export NVM_BIN=$dir NVM_INC=${dir:h}/include/node
+  elif [[ $(nvm version "$spec") == N/A ]]; then
+    nvm install "$spec"
+  else
+    nvm use --silent "$spec" >/dev/null
   fi
 }
 
+load-nvmrc() {
+  local d=$PWD
+  until [[ -f $d/.nvmrc || $d == / ]]; do d=${d:h}; done
+  if [[ -f $d/.nvmrc ]]; then
+    _node_use "$(<$d/.nvmrc)"
+  elif [[ -s $NVM_DIR/alias/default ]]; then
+    _node_use "$(<$NVM_DIR/alias/default)"
+  fi
+}
+
+autoload -U add-zsh-hook
 add-zsh-hook chpwd load-nvmrc
-if [[ ! -t 0 || ! -t 1 || $TERM == dumb ]]; then
-  load-nvmrc
-fi
-if [[ -s "$NVM_DIR/nvm.sh" && -t 0 && -t 1 && $TERM != dumb ]]; then
-  _nvm_async_pwd=$PWD
-  _nvm_async_bin=$NVM_BIN
-  _nvm_async_init() {
-    if [[ -n "$NVM_BIN" && -x "$NVM_BIN/node" && $commands[node] == "$NVM_BIN/node" ]]; then
-      nvm use --silent "$(nvm current)" >/dev/null || return
-    else
-      nvm use --silent default >/dev/null || :
-    fi
-    _nvm_async_pwd=''
-    load-nvmrc
-    [[ -n "$NVM_BIN" && -x "$NVM_BIN/node" ]] || return 1
-    print -r -- "$PWD"$'\n'"$NVM_BIN"$'\n'"$NVM_INC"
-  }
-  _nvm_async_ready() {
-    async_unregister_callback nvm_startup
-    async_stop_worker nvm_startup
-    local -a result
-    result=("${(@f)3}")
-    # Ignore stale results after a directory change or a manual Node switch.
-    if (( $2 == 0 && $#result == 3 )) && [[ $result[1] == $_nvm_async_pwd && $NVM_BIN == $_nvm_async_bin ]]; then
-      local version_dir=${result[2]:h}
-      export PATH="$(nvm_change_path "$PATH" /bin "$version_dir")"
-      if (( $+commands[manpath] )); then
-        export MANPATH="$(nvm_change_path "${MANPATH:-$(manpath)}" /share/man "$version_dir")"
-      fi
-      export NVM_BIN=$result[2] NVM_INC=$result[3]
-      rehash
-    fi
-    _nvm_async_pwd=''
-  }
-  async_start_worker nvm_startup -n
-  async_register_callback nvm_startup _nvm_async_ready
-  async_job nvm_startup _nvm_async_init
-fi
+load-nvmrc
 
 
 export PATH=$HOME/go/bin:$HOME/.cargo/bin:$PATH
