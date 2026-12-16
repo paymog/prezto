@@ -369,3 +369,8 @@ export PATH="$HOME/.sher/bin:$PATH"
 export PATH="$HOME/.bend/bin:$PATH"
 
 
+
+
+# Added by Antigravity CLI installer
+export PATH="/Users/paymahn/.local/bin:$PATH"
+export PI_AGY_PATH="$HOME/.omp/bin/agy-omp"

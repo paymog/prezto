@@ -87,3 +87,7 @@ if [[ "$OSTYPE" == darwin* ]]; then
   # Created by `pipx` on 2025-02-07 20:42:01
   export PATH="$PATH:/Users/paymahn/.local/bin"
 fi
+
+
+# Added by Antigravity CLI installer
+export PATH="/Users/paymahn/.local/bin:$PATH"
